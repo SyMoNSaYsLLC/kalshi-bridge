@@ -1,10 +1,10 @@
 # Run the bridge and connect Claude
 
-`server.py` handles MCP messages using FastAPI. `markets.py` translates two tools into fixed public Kalshi GET requests. `requirements.txt` lists what Python needs to start the server.
+`server.py` uses FastMCP to register typed Python functions and handle MCP messages. FastAPI hosts `/mcp`. `markets.py` contains the short market examples and HTTP client; `predictions.py` and `public_catalog.py` contain the allowlist and validation for the full public GET catalog.
 
 ## 1. Start it locally
 
-From the repository root in a Python virtual environment:
+From the repository root in a Python 3.11+ virtual environment:
 
 ```bash
 python -m pip install -r bridge/requirements.txt
@@ -31,8 +31,10 @@ Claude's servers make the request, so localhost will not work as the connector a
 
 [Claude remote connector instructions](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) · [Kalshi public market-data guide](https://docs.kalshi.com/getting_started/quick_start_market_data)
 
-## 3. Read or extend the code
+## 3. Use the ForBridge API coverage
 
-Claude calls `initialize` to agree on a protocol version, `tools/list` to see the tool descriptions and argument schemas, then `tools/call` to use one. The server returns JSON over Streamable HTTP without relying on server-sent events or session state.
+The compact entry point exposes `list_markets` and `get_market` directly. For any of the 45 public GET operations from the Predictions 3.38.0 spec, use `list_public_endpoints` to discover the name and arguments, then `call_public_endpoint` to call it. This includes exchange status and schedule, markets, events, trades, order books, candles, series, and historical data. Calls always go to Kalshi; no sample data is served.
 
-To add another public read, implement a fixed GET route and input validation in `markets.py`, register its name/schema and handler in `server.py`, and add a mocked provider test. Don't accept arbitrary URLs or add order, position, or account endpoints to this starter.
+The ForBridge screenshots and text also describe signed REST calls (orders, queue positions, fills, balances, subaccounts, settlements), write operations (create, amend, and cancel orders; transfers; key management), and WebSocket channels. Those are separate from this public GET catalog. They are not automatically registered as tools. In particular, an order draft and the user's submission are separate steps. The repository does not include private Drive files or Kalshi credentials.
+
+[FastMCP's FastAPI integration guide](https://gofastmcp.com/docs/integrations/fastapi) shows the ASGI mount and lifespan used here.

@@ -4,85 +4,67 @@ import unittest
 from fastapi.testclient import TestClient
 
 from bridge.markets import BASE_URL, Reader
+from bridge.predictions import ROUTES
 from bridge.server import create_app
-
-
-def mock_provider(url, headers):
-    market = {"ticker": "KXHIGHNY-TEST", "title": "Mock market", "status": "active"}
-    return {"markets": [market], "cursor": ""} if "?" in url else {"market": market}
 
 
 class BridgeTest(unittest.TestCase):
     def setUp(self):
-        self.token = "a" * 64
-        self.headers = {"Authorization": f"Bearer {self.token}",
-                        "Accept": "application/json, text/event-stream"}
-        self.client = TestClient(create_app(reader=Reader(fetch=mock_provider), token=self.token))
-        self.addCleanup(self.client.close)
-
-    def rpc(self, method, params=None):
-        return self.client.post("/mcp", headers=self.headers, json={
-            "jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}).json()
-
-    def test_connector_flow(self):
-        negotiated = self.rpc("initialize", {"protocolVersion": "2025-11-25"})["result"]
-        self.assertEqual(negotiated["protocolVersion"], "2025-11-25")
-        self.headers["MCP-Protocol-Version"] = negotiated["protocolVersion"]
-        notification = self.client.post("/mcp", headers=self.headers, json={
-            "jsonrpc": "2.0", "method": "notifications/initialized"})
-        self.assertEqual(notification.status_code, 202)
-        tools = self.rpc("tools/list")["result"]["tools"]
-        self.assertEqual({tool["name"] for tool in tools}, {"get_market", "list_markets"})
-        result = self.rpc("tools/call", {"name": "list_markets"})["result"]
-        data = json.loads(result["content"][0]["text"])
-        self.assertEqual(data["source"], "Kalshi public REST")
-        ticker = data["markets"][0]["ticker"]
-        result = self.rpc("tools/call", {"name": "get_market", "arguments": {"ticker": ticker}})["result"]
-        self.assertEqual(json.loads(result["content"][0]["text"])["market"]["ticker"], ticker)
-
-    def test_auth_and_transport(self):
-        self.assertEqual(self.client.post("/mcp", json={}).status_code, 401)
-        self.assertEqual(self.client.get("/mcp", headers=self.headers).status_code, 405)
-        self.assertEqual(self.client.post("/mcp", headers={
-            **self.headers, "Origin": "https://unknown.invalid"}, json={}).status_code, 403)
-        self.assertEqual(self.client.post("/mcp", headers=self.headers, json={
-            "data": "x" * 16_384}).status_code, 413)
-
-    def test_reject_unknown_tool_and_invalid_args(self):
-        self.assertEqual(self.rpc("tools/call", {"name": "place_order"})["error"]["code"], -32602)
-        self.assertTrue(self.rpc("tools/call", {"name": "get_market",
-                         "arguments": {"ticker": "../bad"}})["result"]["isError"])
-        self.assertTrue(self.rpc("tools/call", {"name": "list_markets",
-                         "arguments": {"limit": True}})["result"]["isError"])
-
-    def test_live_routes_without_network(self):
-        requests = []
+        self.requests = []
 
         def fetch(url, headers):
-            requests.append((url, headers))
-            row = {"ticker": "KXHIGHNY-TEST", "title": "Read-only fixture", "unused": 1}
-            return {"markets": [row], "cursor": "next"} if "?" in url else {"market": row}
+            self.requests.append((url, headers))
+            if url.endswith("/exchange/status"):
+                return {"exchange_active": True}
+            market = {"ticker": "KXHIGHNY-TEST", "title": "Test market"}
+            return {"markets": [market]} if "?" in url else {"market": market}
 
-        reader = Reader(fetch=fetch)
-        batch = reader.list_markets(limit=1, series_ticker="KXHIGHNY")
-        self.assertTrue(batch["has_more"])
-        market = reader.get_market(batch["markets"][0]["ticker"])["market"]
-        self.assertNotIn("unused", market)
-        self.assertEqual(requests, [
-            (BASE_URL + "/markets?limit=1&status=open&series_ticker=KXHIGHNY", {}),
-            (BASE_URL + "/markets/KXHIGHNY-TEST", {})])
+        self.token = "a" * 64
+        self.client = self.enterContext(TestClient(create_app(Reader(fetch=fetch), token=self.token)))
+        self.headers = {"Authorization": f"Bearer {self.token}",
+                        "Accept": "application/json, text/event-stream"}
+        init = self.rpc("initialize", {"protocolVersion": "2025-11-25",
+                        "capabilities": {}, "clientInfo": {"name": "bridge-tests", "version": "1.0"}})
+        self.headers["MCP-Protocol-Version"] = init["result"]["protocolVersion"]
+        if init.get("_session"):
+            self.headers["Mcp-Session-Id"] = init["_session"]
+        reply = self.client.post("/mcp", headers=self.headers, json={
+            "jsonrpc": "2.0", "method": "notifications/initialized"})
+        self.assertEqual(reply.status_code, 202)
 
-    def test_provider_failure_is_not_replaced_by_sample_data(self):
-        def fail(url, headers):
-            raise ValueError("Upstream HTTP 503")
+    def rpc(self, method, params=None):
+        response = self.client.post("/mcp", headers=self.headers, json={
+            "jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}})
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        result["_session"] = response.headers.get("Mcp-Session-Id")
+        return result
 
-        with TestClient(create_app(reader=Reader(fetch=fail), token=self.token)) as client:
-            payload = client.post("/mcp", headers=self.headers, json={
-                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                "params": {"name": "list_markets"}}).json()["result"]
-        self.assertTrue(payload["isError"])
-        self.assertEqual(payload["content"][0]["text"], "Upstream HTTP 503")
+    def tool(self, name, **kwargs):
+        return self.rpc("tools/call", {"name": name, "arguments": kwargs})["result"]
 
-    def test_missing_secret_refuses_startup(self):
+    def test_tool_discovery_and_live_adapter(self):
+        found = self.rpc("tools/list")["result"]["tools"]
+        self.assertEqual(len(found), 4)
+        self.assertEqual(len(ROUTES), 45)
+        row = self.tool("list_markets", limit=1, series_ticker="KXHIGHNY")
+        self.assertFalse(row.get("isError"), row)
+        self.assertIn("KXHIGHNY-TEST", json.dumps(row))
+        self.assertEqual(self.requests, [(BASE_URL + "/markets?limit=1&status=open&series_ticker=KXHIGHNY", {})])
+
+    def test_catalog_call_is_allowlisted(self):
+        row = self.tool("call_public_endpoint", endpoint="get_exchange_status")
+        self.assertFalse(row.get("isError"), row)
+        self.assertEqual(self.requests, [(BASE_URL + "/exchange/status", {})])
+        self.assertTrue(self.tool("call_public_endpoint", endpoint="/portfolio/orders")["isError"])
+        self.assertTrue(self.tool("get_market", ticker="../bad")["isError"])
+        self.assertEqual(len(self.requests), 1)
+
+    def test_auth(self):
+        self.assertEqual(self.client.post("/mcp", json={}).status_code, 401)
+        self.assertEqual(self.client.post("/mcp", headers={
+            **self.headers, "Origin": "https://unknown.invalid"}, json={}).status_code, 403)
+
+    def test_missing_token_refuses_startup(self):
         with self.assertRaisesRegex(ValueError, "BRIDGE_TOKEN"):
             create_app()

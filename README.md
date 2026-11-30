@@ -4,7 +4,7 @@
 
 [Run it and connect Claude](bridge/README.md) · [See the Kalshi API calls](bridge/markets.py) · [Run the tests](tests/README.md)
 
-A small, read-only Python/FastAPI connector for Claude web and Desktop. It lists open Kalshi prediction markets and looks up a market by ticker. It cannot place orders or access accounts.
+A small, read-only Python connector built with FastMCP and FastAPI for Claude web and Desktop. It lists open Kalshi prediction markets and exposes the public Predictions GET catalog. It cannot place orders or access accounts.
 
 ## Run the offline tests
 
