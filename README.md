@@ -1,13 +1,32 @@
 # Kalshi Bridge
 
-A small, read-only Python/FastAPI MCP server for Claude web and Desktop. It can list open Kalshi prediction markets and look up one market by ticker. It cannot place orders, access accounts, or handle money.
+**[Open the MCP server code → `bridge/server.py`](bridge/server.py)**
 
-**Start here:** [Run the server and connect Claude](bridge/README.md). The default mode uses labeled sample data. One environment variable switches to Kalshi's public REST API. Neither a Claude API key nor a Kalshi key is needed for those reads; the bridge uses its own access token.
+[Run it and connect Claude](bridge/README.md) · [See the Kalshi API calls](bridge/markets.py) · [Run the tests](tests/README.md)
 
-| Folder | What you'll find |
+A small, read-only Python/FastAPI connector for Claude web and Desktop. It lists open Kalshi prediction markets and looks up a market by ticker. It cannot place orders or access accounts.
+
+## Try it locally without credentials
+
+```bash
+python -m pip install -r bridge/requirements.txt -r tests/requirements.txt
+python -m unittest discover -s tests -v
+```
+
+That runs the MCP handshake and both tools against sample data. No `export` commands, API keys, or network service needed.
+
+## Run the server for the Claude app
+
+[Set a bridge token](bridge/README.md#1-start-it-locally), then start the HTTP server from the repo root:
+
+```bash
+python -m uvicorn bridge.server:from_env --factory --host 127.0.0.1 --port 8787 --limit-concurrency 16 --no-access-log
+```
+
+The [weather quickstart](https://github.com/modelcontextprotocol/quickstart-resources/tree/main/weather-server-python) runs locally over standard input and output. This bridge serves HTTP so the Claude app can connect to it remotely. The token protects that endpoint. `export` is just the Bash way to pass the token to Python. On a deployed host, put it in the host’s secret settings instead. No Claude or Kalshi API key is needed for the public reads.
+
+| Folder | What you’ll find |
 | --- | --- |
-| [bridge/](bridge/README.md) | Setup, Claude connector instructions, MCP server, and Kalshi adapter |
-| [tests/](tests/README.md) | Offline tests for the connector handshake, tools, and access controls |
-| [legal/](legal/README.md) | MIT license |
-
-No server is hosted by this repository. The Claude app connects to your deployed HTTPS URL, not to GitHub or localhost.
+| [`bridge/`](bridge/README.md) | Server, Kalshi adapter, and Claude setup |
+| [`tests/`](tests/README.md) | Offline handshake, tool, and access-control tests |
+| [`legal/`](legal/README.md) | MIT license |
