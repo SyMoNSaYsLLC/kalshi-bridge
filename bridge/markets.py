@@ -24,7 +24,7 @@ def get_json(url, headers):
     except HTTPError as exc:
         status = exc.code
         exc.close()
-        hint = ("; not accessible on the public API" if status in (401, 403)
+        hint = ("; check access and entitlements" if status in (401, 403)
                 else "; wait and retry" if status == 429 else "")
         raise ValueError(f"Upstream HTTP {status}{hint}") from None
     except (URLError, OSError):

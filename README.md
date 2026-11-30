@@ -2,9 +2,9 @@
 
 **[Open the MCP server code → `bridge/server.py`](bridge/server.py)**
 
-[Run it and connect Claude](bridge/README.md) · [See the Kalshi API calls](bridge/markets.py) · [Run the tests](tests/README.md)
+[Run it and connect Claude](bridge/README.md) · [See the Kalshi API calls](bridge/markets.py) · [Order Group Python example](bridge/ORDER_GROUPS.md) · [Run the tests](tests/README.md)
 
-A small, read-only Python connector built with FastMCP and FastAPI for Claude web and Desktop. It lists open Kalshi prediction markets and exposes the public Predictions GET catalog. It cannot place orders or access accounts.
+A Python connector for Claude web and Desktop built with FastMCP and FastAPI. It defaults to Kalshi production. Public reads work without a Kalshi key; a separate owner-only configuration enables signed account reads and WebSocket samples. Write examples prepare requests without sending them.
 
 ## Run the offline tests
 
@@ -13,7 +13,7 @@ python -m pip install -r bridge/requirements.txt -r tests/requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-These tests check the MCP handshake and both tools with a mocked provider. The running server always uses live Kalshi data.
+These tests check the MCP handshake and bridge tools with a mocked provider. The running server always uses live Kalshi data.
 
 ## Run the server for the Claude app
 
