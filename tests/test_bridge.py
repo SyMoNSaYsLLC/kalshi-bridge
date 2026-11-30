@@ -5,9 +5,9 @@ import unittest
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from fastapi.testclient import TestClient
 
-from bridge.markets import BASE_URL, Reader
-from bridge.predictions import ROUTES
-from bridge.private_api import Credentials
+from bridge.kalshi.market_data import BASE_URL, Reader
+from bridge.kalshi.prediction_routes import ROUTES
+from bridge.kalshi.signing import Credentials
 from bridge.server import create_app
 
 
@@ -15,8 +15,13 @@ class BridgeTest(unittest.TestCase):
     def setUp(self):
         self.requests = []
 
-        def fetch(url, headers):
+        def fetch(url, headers, **options):
             self.requests.append((url, headers))
+            if url.endswith("/margin/markets"):
+                return {"markets": [{"ticker": "FIRST"}, {"ticker": "SECOND"}]}
+            if url.endswith("/series"):
+                self.assertEqual(options, {"series_limit": 1})
+                return {"series": [{"ticker": "FIRST"}, {"ticker": "SECOND"}]}
             if url.endswith("/exchange/status"):
                 return {"exchange_active": True}
             market = {"ticker": "KXHIGHNY-TEST", "title": "Test market"}
@@ -65,6 +70,18 @@ class BridgeTest(unittest.TestCase):
         self.assertTrue(self.tool("call_public_endpoint", endpoint="/portfolio/orders")["isError"])
         self.assertTrue(self.tool("get_market", ticker="../bad")["isError"])
         self.assertEqual(len(self.requests), 1)
+
+    def test_perps_limit_is_applied_locally(self):
+        row = self.tool("list_perps", limit=1)["structuredContent"]
+        self.assertEqual(row["markets"], [{"ticker": "FIRST"}])
+        self.assertTrue(row["truncated"])
+        self.assert_signed_request("/margin/markets")
+
+    def test_series_limit_is_applied_locally(self):
+        row = self.tool("call_public_endpoint", endpoint="list_series", arguments={"limit": 1})
+        self.assertEqual(row["structuredContent"]["data"],
+                         {"series": [{"ticker": "FIRST"}], "truncated": True})
+        self.assert_signed_request("/series")
 
     def assert_signed_request(self, path, query=""):
         self.assertEqual(len(self.requests), 1)

@@ -10,10 +10,12 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import Field
 
-from bridge.feeds import CHANNELS, sample
-from bridge.markets import BASE_URL, Reader
-from bridge.private_api import CATALOG, REST_HOST, Credentials, detail
-from bridge.predictions import ROUTES, call_prediction
+from bridge.kalshi.websocket import CHANNELS, sample
+from bridge.kalshi.market_data import BASE_URL, Reader
+from bridge.kalshi.account import get_account
+from bridge.kalshi.endpoint_catalog import CATALOG, detail
+from bridge.kalshi.signing import REST_HOST, Credentials
+from bridge.kalshi.prediction_routes import ROUTES, call_prediction
 
 Ticker = Annotated[str, Field(pattern=r"^[A-Z0-9_-]{1,128}$")]
 Limit = Annotated[int, Field(strict=True, ge=1, le=10)]
@@ -21,13 +23,13 @@ Limit = Annotated[int, Field(strict=True, ge=1, le=10)]
 
 def signed_reader(reader: Reader, credentials: Credentials) -> Reader:
     """Sign market-data GETs with the same credentials as the account tools."""
-    def fetch(url, _headers):
+    def fetch(url, _headers, **options):
         if not url.startswith(BASE_URL + "/"):
             raise ValueError("Expected a Kalshi API URL")
         target = urlsplit(url)
         return reader.fetch(REST_HOST[credentials.environment] + target.path
                             + ("?" + target.query if target.query else ""),
-                            credentials.headers(target.path))
+                            credentials.headers(target.path), **options)
     return Reader(fetch=fetch)
 
 
@@ -65,7 +67,7 @@ def make_mcp(reader: Reader, credentials: Credentials) -> FastMCP:
     @mcp.tool
     def list_perps(limit: Limit = 5) -> dict:
         """List markets on Kalshi's Perps API, subject to availability."""
-        return call(reader.fetch, BASE_URL + f"/margin/markets?limit={limit}", {})
+        return call(reader.list_perps, limit)
 
     @mcp.tool
     def list_signed_endpoints(operation: str | None = None) -> dict:
@@ -81,7 +83,7 @@ def make_mcp(reader: Reader, credentials: Credentials) -> FastMCP:
     @mcp.tool
     def call_signed_endpoint(operation: str, arguments: dict[str, Any] | None = None) -> dict:
         """Perform one authenticated, allowlisted Kalshi Predictions GET as the connector owner."""
-        return call(credentials.get, operation, arguments or {})
+        return call(get_account, credentials, operation, arguments or {})
 
     @mcp.tool
     def list_feed_channels() -> list[str]:
