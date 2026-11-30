@@ -18,14 +18,14 @@ On Windows PowerShell, replace the `export` line with:
 $env:BRIDGE_TOKEN = python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-The address is `http://127.0.0.1:8787/mcp`. Start with the [offline tests](../tests/README.md). To use live public data, set `KALSHI_LIVE=1` (PowerShell: `$env:KALSHI_LIVE = "1"`) and restart. Missing or failed live data never falls back to the fixture.
+The address is `http://127.0.0.1:8787/mcp`. The running server reads live public Kalshi data automatically. If an upstream request fails, the tool reports an error. [Offline tests](../tests/README.md) use a mock provider.
 
 ## 2. Add it to the Claude app (not Claude Code)
 
 1. On a host you control, keep Uvicorn private. Put an HTTPS reverse proxy or managed service in front and forward `/mcp` to it. Rate-limit requests, preserve `Authorization`, and do not log that header. Set a fresh `BRIDGE_TOKEN` in the host's secret settings, not in Git.
 2. In Claude, open **Customize → Connectors → Add → Custom → Web** (or **Add custom connector**, depending on your plan). Enter your reachable URL, such as `https://bridge.example.com/mcp`.
 3. Choose **No sign in** for OAuth, then add the fixed request header `Authorization` with value `Bearer YOUR_BRIDGE_TOKEN`. Use the actual host token and enable the connector in a chat.
-4. Try: “Use Kalshi Bridge to list three open markets in the KXHIGHNY series. Show titles and tickers only.” For the default fixture, use `EXAMPLE-WEATHER` instead.
+4. Try: “Use Kalshi Bridge to list three open markets in the KXHIGHNY series. Show titles and tickers only.”
 
 Claude's servers make the request, so localhost will not work as the connector address. If your connector setup does not offer fixed request headers, do not disable auth; use a supporting client or put an appropriate OAuth gateway in front. If your client sends an `Origin` header, configure only the specific trusted origin(s) in comma-separated `BRIDGE_ALLOWED_ORIGINS`; the server rejects unlisted origins.
 

@@ -1,6 +1,5 @@
-"""Fixed public Kalshi GET routes and a labeled offline fixture."""
+"""Read live data from fixed public Kalshi GET routes."""
 import json
-import os
 import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -8,7 +7,6 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 BASE_URL = "https://external-api.kalshi.com/trade-api/v2"
 TICKER_PATTERN = r"[A-Z0-9_-]{1,128}"
-FIXTURE = {"ticker": "EXAMPLE-WEATHER-80", "title": "Example: Will it reach 80 °F?", "status": "active"}
 FIELDS = ("ticker", "event_ticker", "title", "status", "close_time", "yes_bid_dollars",
           "yes_ask_dollars", "no_bid_dollars", "no_ask_dollars", "rules_primary")
 
@@ -55,8 +53,7 @@ def summarize(row):
 
 
 class Reader:
-    def __init__(self, *, live=None, fetch=get_json):
-        self.live = os.getenv("KALSHI_LIVE") == "1" if live is None else live
+    def __init__(self, *, fetch=get_json):
         self.fetch = fetch
 
     def list_markets(self, limit=5, series_ticker=None):
@@ -65,9 +62,6 @@ class Reader:
         query = {"limit": limit, "status": "open"}
         if series_ticker is not None:
             query["series_ticker"] = ticker(series_ticker)
-        if not self.live:
-            rows = [FIXTURE] if series_ticker in (None, "EXAMPLE-WEATHER") else []
-            return {"source": "FIXTURE - NOT LIVE", "markets": rows, "has_more": False}
         result = self.fetch(BASE_URL + "/markets?" + urlencode(query), {})
         rows = result.get("markets")
         if not isinstance(rows, list):
@@ -78,9 +72,5 @@ class Reader:
     def get_market(self, ticker):
         if not isinstance(ticker, str) or not re.fullmatch(TICKER_PATTERN, ticker):
             raise ValueError("Enter an uppercase Kalshi ticker, not a URL")
-        if not self.live:
-            if ticker != FIXTURE["ticker"]:
-                raise ValueError("Offline fixture only supports EXAMPLE-WEATHER-80")
-            return {"source": "FIXTURE - NOT LIVE", "market": FIXTURE}
         result = self.fetch(BASE_URL + "/markets/" + ticker, {})
         return {"source": "Kalshi public REST", "market": summarize(result.get("market"))}

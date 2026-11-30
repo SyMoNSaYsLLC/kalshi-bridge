@@ -7,12 +7,17 @@ from bridge.markets import BASE_URL, Reader
 from bridge.server import create_app
 
 
+def mock_provider(url, headers):
+    market = {"ticker": "KXHIGHNY-TEST", "title": "Mock market", "status": "active"}
+    return {"markets": [market], "cursor": ""} if "?" in url else {"market": market}
+
+
 class BridgeTest(unittest.TestCase):
     def setUp(self):
         self.token = "a" * 64
         self.headers = {"Authorization": f"Bearer {self.token}",
                         "Accept": "application/json, text/event-stream"}
-        self.client = TestClient(create_app(reader=Reader(live=False), token=self.token))
+        self.client = TestClient(create_app(reader=Reader(fetch=mock_provider), token=self.token))
         self.addCleanup(self.client.close)
 
     def rpc(self, method, params=None):
@@ -30,7 +35,7 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual({tool["name"] for tool in tools}, {"get_market", "list_markets"})
         result = self.rpc("tools/call", {"name": "list_markets"})["result"]
         data = json.loads(result["content"][0]["text"])
-        self.assertEqual(data["source"], "FIXTURE - NOT LIVE")
+        self.assertEqual(data["source"], "Kalshi public REST")
         ticker = data["markets"][0]["ticker"]
         result = self.rpc("tools/call", {"name": "get_market", "arguments": {"ticker": ticker}})["result"]
         self.assertEqual(json.loads(result["content"][0]["text"])["market"]["ticker"], ticker)
@@ -58,7 +63,7 @@ class BridgeTest(unittest.TestCase):
             row = {"ticker": "KXHIGHNY-TEST", "title": "Read-only fixture", "unused": 1}
             return {"markets": [row], "cursor": "next"} if "?" in url else {"market": row}
 
-        reader = Reader(live=True, fetch=fetch)
+        reader = Reader(fetch=fetch)
         batch = reader.list_markets(limit=1, series_ticker="KXHIGHNY")
         self.assertTrue(batch["has_more"])
         market = reader.get_market(batch["markets"][0]["ticker"])["market"]
@@ -66,6 +71,17 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(requests, [
             (BASE_URL + "/markets?limit=1&status=open&series_ticker=KXHIGHNY", {}),
             (BASE_URL + "/markets/KXHIGHNY-TEST", {})])
+
+    def test_provider_failure_is_not_replaced_by_sample_data(self):
+        def fail(url, headers):
+            raise ValueError("Upstream HTTP 503")
+
+        with TestClient(create_app(reader=Reader(fetch=fail), token=self.token)) as client:
+            payload = client.post("/mcp", headers=self.headers, json={
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "list_markets"}}).json()["result"]
+        self.assertTrue(payload["isError"])
+        self.assertEqual(payload["content"][0]["text"], "Upstream HTTP 503")
 
     def test_missing_secret_refuses_startup(self):
         with self.assertRaisesRegex(ValueError, "BRIDGE_TOKEN"):
