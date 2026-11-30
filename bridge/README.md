@@ -1,6 +1,10 @@
 # Run the bridge and connect Claude
 
-`server.py` uses FastMCP to register typed Python functions and handle MCP messages. FastAPI hosts `/mcp`. `markets.py` contains the short market examples and HTTP client; `predictions.py` and `public_catalog.py` contain the allowlist and validation for the full public GET catalog.
+[Home](../README.md) / Bridge
+
+**Start here:** [Create the Kalshi key](#1-create-a-production-api-key) → [Start the server](#2-start-it-locally) → [Connect Claude](#3-add-it-to-the-claude-app-not-claude-code).
+
+The **Kalshi key** stays on the machine running the bridge. The **bridge token** is the only credential you give Claude. This configuration is for one account owner; don't reuse or share the token.
 
 ## 1. Create a production API key
 
@@ -62,28 +66,27 @@ Claude's servers make the request, so localhost will not work as the connector a
 
 [Claude remote connector instructions](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) · [Kalshi public market-data guide](https://docs.kalshi.com/getting_started/quick_start_market_data)
 
-## 4. Use the Kalshi API tools
+## Find the code
 
-The compact entry point exposes `list_markets` and `get_market` directly. For any of the 44 published public GET operations from the Predictions 3.38.0 spec, use `list_public_endpoints` to discover the name and arguments, then `call_public_endpoint` to call it. This includes exchange status and schedule, markets, events, trades, order books, candles, series, and historical data. These are public-data endpoints in Kalshi’s documentation, but the bridge signs them too. No sample data is served.
+| File | What to look for |
+| --- | --- |
+| [`server.py`](server.py) | FastMCP tools, FastAPI hosting, and bridge-token checks |
+| [`markets.py`](markets.py) | Market examples and the HTTP client |
+| [`predictions.py`](predictions.py) and [`public_catalog.py`](public_catalog.py) | Market-data routes and input limits |
+| [`private_api.py`](private_api.py) | Kalshi key loading, signatures, account reads, and offline write previews |
+| [`feeds.py`](feeds.py) | Short WebSocket samples |
+| [`build_endpoint_catalog.py`](build_endpoint_catalog.py) | Regenerates the runtime catalog from the source spec |
 
-- `list_signed_endpoints` shows the 42 published authenticated GETs in the supplied Predictions spec. `call_signed_endpoint` uses an operation ID such as `GetBalance`, `GetOrders`, `GetOrderGroups`, or `GetFills`. It cannot call a write operation.
-- `list_feed_channels` and `sample_feed` cover bounded Predictions WebSocket reads. For example, pass `channel="orderbook_delta"` and one or more market tickers, `channel="cfbenchmarks_value_5hz"` with index IDs, or `channel="pyth_value"` with underlying tickers. Fill and user-order feeds use Kalshi's dedicated user host. Results are short samples, not a continuous relay.
-- `list_perps` lists margin markets where available in the configured environment. `get_benchmark_value` reads a CF Benchmarks index via Kalshi's authenticated production passthrough. These are entry points, not the full Perps or direct CF Benchmarks APIs. Entitled external feeds and Margin WebSockets are separate and not wired here.
-
-## 5. Study the write requests without submitting them
-
-[Order Groups](ORDER_GROUPS.md) walks through the Python request and all seven related operations. The metadata in `endpoint_catalog.json` covers 145 Predictions REST operations: 45 public GETs, 48 signed GETs, and 52 writes. `private_api.preview_write()` gives you the method, URL, header names, JSON body, and documented success fields for a write. It does not sign or send the request, and it isn't registered as a FastMCP tool. Seventeen entries are marked `x-excluded` by the spec. They stay in the catalog for reference and cannot be called or previewed. Field presence checks in a preview are not exchange validation.
-
-[Kalshi production and demo URLs](https://docs.kalshi.com/getting_started/api_environments) · [Kalshi API keys](https://docs.kalshi.com/getting_started/api_keys) · [Kalshi WebSocket quickstart](https://docs.kalshi.com/getting_started/quick_start_websockets) · [FastMCP FastAPI integration](https://gofastmcp.com/docs/integrations/fastapi)
+See the [API tools guide](../guides/API_TOOLS.md) for coverage and examples.
 
 ## Regenerate the catalog from the endpoint reference
 
-The repository's [ApiEndpoints.md](../ApiEndpoints.md) is an OpenAPI YAML document saved with a Markdown extension. After editing the reference, use Python 3.11+ with PyYAML installed:
+The bridge uses the committed [endpoint catalog](endpoint_catalog.json). It does not need the raw OpenAPI document at runtime. To regenerate, obtain the version of the [Kalshi Predictions OpenAPI specification](https://docs.kalshi.com/llms.txt#openapi-specs) you intend to target and save it outside the repo. Pass its local path to the generator. Review any differences before updating the committed catalog; the live specification may be newer than the current catalog.
 
 ```bash
 python -m pip install PyYAML
-python -m bridge.build_endpoint_catalog ApiEndpoints.md
-python -m bridge.build_endpoint_catalog ApiEndpoints.md --check
+python -m bridge.build_endpoint_catalog /path/to/predictions.openapi.yaml
+python -m bridge.build_endpoint_catalog /path/to/predictions.openapi.yaml --check
 ```
 
 Commit the generated `bridge/endpoint_catalog.json` with source changes. The generator records route metadata; public operations still need the public dispatcher’s parameter and response handling before being exposed.
