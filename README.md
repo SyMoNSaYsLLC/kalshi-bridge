@@ -4,7 +4,7 @@
 
 [Run it and connect Claude](bridge/README.md) · [See the Kalshi API calls](bridge/markets.py) · [Order Group Python example](bridge/ORDER_GROUPS.md) · [Run the tests](tests/README.md)
 
-A Python connector for Claude web and Desktop built with FastMCP and FastAPI. It defaults to Kalshi production. Public reads work without a Kalshi key; a separate owner-only configuration enables signed account reads and WebSocket samples. Write examples prepare requests without sending them.
+A Python connector for Claude web and Desktop built with FastMCP and FastAPI. It defaults to Kalshi production and signs market-data requests, account reads, and WebSocket connections with a Kalshi API key stored on the host. Write examples prepare requests without sending them.
 
 ## Run the offline tests
 
@@ -17,13 +17,13 @@ These tests check the MCP handshake and bridge tools with a mocked provider. The
 
 ## Run the server for the Claude app
 
-[Set a bridge token](bridge/README.md#1-start-it-locally), then start the HTTP server from the repo root:
+[Create and configure your Kalshi API key](bridge/README.md#1-create-a-production-api-key) first. Then [set a separate bridge token](bridge/README.md#2-start-it-locally) and run the server from the repo root:
 
 ```bash
 python -m uvicorn bridge.server:from_env --factory --host 127.0.0.1 --port 8787 --limit-concurrency 16 --no-access-log
 ```
 
-The [weather quickstart](https://github.com/modelcontextprotocol/quickstart-resources/tree/main/weather-server-python) runs locally over standard input and output. This bridge serves HTTP so the Claude app can connect to it remotely. The token protects that endpoint. `export` is just the Bash way to pass the token to Python. On a deployed host, put it in the host’s secret settings instead. No Claude or Kalshi API key is needed for the public reads. If Kalshi is unavailable, the tool reports the error rather than showing sample data.
+The [weather quickstart](https://github.com/modelcontextprotocol/quickstart-resources/tree/main/weather-server-python) runs locally over standard input and output. This bridge serves HTTP so the Claude app can connect to it remotely. The token protects that endpoint. `export` is just the Bash way to pass the token to Python. On a deployed host, put it in the host’s secret settings instead. Claude uses the bridge token, not an Anthropic API key or your Kalshi private key. If Kalshi is unavailable, the tool reports the error rather than showing sample data.
 
 | Folder | What you’ll find |
 | --- | --- |

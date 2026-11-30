@@ -89,14 +89,17 @@ class Credentials:
 
     @classmethod
     def from_env(cls):
+        from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
         from cryptography.hazmat.primitives.serialization import load_pem_private_key
         key_id, filename = os.getenv("KALSHI_KEY_ID"), os.getenv("KALSHI_PRIVATE_KEY_FILE")
         if not key_id or not filename:
-            raise ValueError("Set both KALSHI_KEY_ID and KALSHI_PRIVATE_KEY_FILE to enable private tools")
+            raise ValueError("Set both KALSHI_KEY_ID and KALSHI_PRIVATE_KEY_FILE to start the bridge")
         try:
             key = load_pem_private_key(Path(filename).read_bytes(), password=None)
         except (OSError, ValueError, TypeError):
             raise ValueError("Could not load the configured Kalshi private key") from None
+        if not isinstance(key, (ed25519.Ed25519PrivateKey, rsa.RSAPrivateKey)):
+            raise ValueError("Expected a Kalshi Ed25519 or RSA private key")
         return cls(os.getenv("KALSHI_PRIVATE_ENV", "production"), key_id, key)
 
     def headers(self, path, timestamp=None):

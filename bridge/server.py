@@ -2,7 +2,7 @@
 import hmac
 import os
 import re
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Request, Response
@@ -19,7 +19,19 @@ Ticker = Annotated[str, Field(pattern=r"^[A-Z0-9_-]{1,128}$")]
 Limit = Annotated[int, Field(strict=True, ge=1, le=10)]
 
 
-def make_mcp(reader: Reader, credentials: Credentials | None = None) -> FastMCP:
+def signed_reader(reader: Reader, credentials: Credentials) -> Reader:
+    """Sign market-data GETs with the same credentials as the account tools."""
+    def fetch(url, _headers):
+        if not url.startswith(BASE_URL + "/"):
+            raise ValueError("Expected a Kalshi API URL")
+        target = urlsplit(url)
+        return reader.fetch(REST_HOST[credentials.environment] + target.path
+                            + ("?" + target.query if target.query else ""),
+                            credentials.headers(target.path))
+    return Reader(fetch=fetch)
+
+
+def make_mcp(reader: Reader, credentials: Credentials) -> FastMCP:
     mcp = FastMCP("Kalshi Bridge", mask_error_details=True)
 
     @mcp.tool
@@ -52,44 +64,42 @@ def make_mcp(reader: Reader, credentials: Credentials | None = None) -> FastMCP:
 
     @mcp.tool
     def list_perps(limit: Limit = 5) -> dict:
-        """List markets on Kalshi's production Perps API, subject to availability."""
+        """List markets on Kalshi's Perps API, subject to availability."""
         return call(reader.fetch, BASE_URL + f"/margin/markets?limit={limit}", {})
 
-    if credentials is not None:
-        @mcp.tool
-        def list_signed_endpoints(operation: str | None = None) -> dict:
-            """List documented authenticated Predictions GETs, or inspect one by operation ID."""
-            if operation is None:
-                return {name: route["path"] for name, route in CATALOG.items()
-                        if route["signed"] and route["method"] == "GET" and not route.get("excluded")}
-            route = call(detail, operation)
-            if not route["signed"] or route["method"] != "GET":
-                raise ToolError("Use a signed GET operation ID")
-            return route
+    @mcp.tool
+    def list_signed_endpoints(operation: str | None = None) -> dict:
+        """List documented authenticated Predictions GETs, or inspect one by operation ID."""
+        if operation is None:
+            return {name: route["path"] for name, route in CATALOG.items()
+                    if route["signed"] and route["method"] == "GET" and not route.get("excluded")}
+        route = call(detail, operation)
+        if not route["signed"] or route["method"] != "GET":
+            raise ToolError("Use a signed GET operation ID")
+        return route
 
-        @mcp.tool
-        def call_signed_endpoint(operation: str, arguments: dict[str, Any] | None = None) -> dict:
-            """Perform one authenticated, allowlisted Kalshi Predictions GET as the connector owner."""
-            return call(credentials.get, operation, arguments or {})
+    @mcp.tool
+    def call_signed_endpoint(operation: str, arguments: dict[str, Any] | None = None) -> dict:
+        """Perform one authenticated, allowlisted Kalshi Predictions GET as the connector owner."""
+        return call(credentials.get, operation, arguments or {})
 
-        @mcp.tool
-        def list_feed_channels() -> list[str]:
-            """List supported authenticated Predictions WebSocket channels."""
-            return list(CHANNELS)
+    @mcp.tool
+    def list_feed_channels() -> list[str]:
+        """List supported authenticated Predictions WebSocket channels."""
+        return list(CHANNELS)
 
-        @mcp.tool
-        def sample_feed(channel: str, symbols: list[str] | None = None) -> dict:
-            """Collect a short live sample. For market feeds use tickers, for CF use index IDs, and for Pyth use underlying tickers."""
-            return call(sample, credentials, channel, symbols)
+    @mcp.tool
+    def sample_feed(channel: str, symbols: list[str] | None = None) -> dict:
+        """Collect a short live sample. For market feeds use tickers, for CF use index IDs, and for Pyth use underlying tickers."""
+        return call(sample, credentials, channel, symbols)
 
-        @mcp.tool
-        def get_benchmark_value(index_id: Ticker) -> dict:
-            """Read a CF Benchmarks index value through Kalshi's production passthrough."""
-            if credentials.environment != "production":
-                raise ToolError("CF Benchmarks passthrough requires production credentials")
-            path = "/trade-api/v2/cfbenchmarks/values"
-            return call(reader.fetch, REST_HOST[credentials.environment] + path + "?" +
-                        urlencode({"id": index_id}), credentials.headers(path))
+    @mcp.tool
+    def get_benchmark_value(index_id: Ticker) -> dict:
+        """Read a CF Benchmarks index value through Kalshi's production passthrough."""
+        if credentials.environment != "production":
+            raise ToolError("CF Benchmarks passthrough requires production credentials")
+        return call(reader.fetch, BASE_URL + "/cfbenchmarks/values?" +
+                    urlencode({"id": index_id}), {})
 
     return mcp
 
@@ -106,7 +116,10 @@ def create_app(reader=None, token=None, origins=(), credentials=None):
         raise ValueError("Set BRIDGE_TOKEN to 32 random bytes encoded as hex")
     authorization = ("Bearer " + token).encode()
     origins = frozenset(origins)
-    mcp_app = make_mcp(Reader() if reader is None else reader, credentials).http_app(path="/mcp", json_response=True)
+    if credentials is None:
+        raise ValueError("Set Kalshi credentials before starting the bridge")
+    reader = signed_reader(Reader() if reader is None else reader, credentials)
+    mcp_app = make_mcp(reader, credentials).http_app(path="/mcp", json_response=True)
     app = FastAPI(title="Kalshi Bridge", lifespan=mcp_app.lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -127,6 +140,6 @@ def create_app(reader=None, token=None, origins=(), credentials=None):
 
 def from_env():
     origins = os.getenv("BRIDGE_ALLOWED_ORIGINS", "")
-    credentials = Credentials.from_env() if os.getenv("KALSHI_ENABLE_PRIVATE_TOOLS") == "1" else None
+    credentials = Credentials.from_env()
     return create_app(token=os.getenv("BRIDGE_TOKEN"), credentials=credentials,
                       origins=[origin.strip() for origin in origins.split(",") if origin.strip()])
