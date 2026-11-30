@@ -37,7 +37,20 @@ The compact entry point exposes `list_markets` and `get_market` directly. For an
 
 ## 4. Enable signed reads and feeds (owner-only)
 
-Public tools still need no Kalshi API key. To enable the private tools, set these variables in a separate, single-user bridge deployment:
+Public tools still need no Kalshi API key. Only follow these steps for signed account reads or feeds.
+
+### Create a production API key
+
+1. Sign in to your [Kalshi production profile](https://kalshi.com/account/profile). In **API Keys**, select **Create New API Key**.
+2. Give the key a name you’ll recognize, such as **Kalshi Bridge Production**. Keep Ed25519, Kalshi’s default, or select RSA if another client that uses this key requires it. If the form lets you choose scopes, use `read` only for this bridge.
+3. Save the downloaded `.txt` file immediately and record the matching **Key ID**. Kalshi won’t let you retrieve the private key again after you close the page. Keep the complete PEM file, including its `BEGIN` and `END` lines, unchanged. The name you entered is a label, not the Key ID.
+4. Store the file outside the repo and synced folders, where only the account running the bridge can read it. On Windows, one option is to paste `%LOCALAPPDATA%` into File Explorer, create `KalshiBridge\secrets`, and save the file as `production-key.txt` there. That folder and filename are examples, not Kalshi requirements. You can keep the original filename and point the bridge to it.
+
+See [Kalshi’s official API key guide](https://docs.kalshi.com/getting_started/api_keys).
+
+### Configure the bridge
+
+Set these variables in a separate, single-user bridge deployment:
 
 | Setting | Purpose |
 | --- | --- |
@@ -47,6 +60,17 @@ Public tools still need no Kalshi API key. To enable the private tools, set thes
 | `KALSHI_PRIVATE_ENV` | Defaults to `production`. Use `demo` only with a separate demo key. |
 
 Keep the bridge bearer token private too. Anyone with that token can call the enabled tools as the account owner, so don't share a private connector or enter the Kalshi private key in Claude. Use the narrowest credentials and account entitlements available. A demo setting affects signed tools, not the public production market catalog.
+
+Windows PowerShell example (adjust the filename or path if you saved the download elsewhere). Run this in the same window you use to start the server:
+
+```powershell
+$env:KALSHI_PRIVATE_KEY_FILE = Join-Path $env:LOCALAPPDATA 'KalshiBridge\secrets\production-key.txt'
+$env:KALSHI_KEY_ID = (Read-Host 'Kalshi API key ID (not the private key)').Trim()
+$env:KALSHI_PRIVATE_ENV = 'production'
+$env:KALSHI_ENABLE_PRIVATE_TOOLS = '1'
+```
+
+On other hosts, set `KALSHI_PRIVATE_KEY_FILE` to the absolute path of a private file or mounted secret that the bridge can read.
 
 - `list_signed_endpoints` shows the 42 published authenticated GETs in the supplied Predictions spec. `call_signed_endpoint` uses an operation ID such as `GetBalance`, `GetOrders`, `GetOrderGroups`, or `GetFills`. It cannot call a write operation.
 - `list_feed_channels` and `sample_feed` cover bounded Predictions WebSocket reads. For example, pass `channel="orderbook_delta"` and one or more market tickers, `channel="cfbenchmarks_value_5hz"` with index IDs, or `channel="pyth_value"` with underlying tickers. Fill and user-order feeds use Kalshi's dedicated user host. Results are short samples, not a continuous relay.
