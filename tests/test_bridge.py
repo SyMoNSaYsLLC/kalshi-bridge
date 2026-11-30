@@ -1,10 +1,13 @@
+import base64
 import json
 import unittest
 
+from cryptography.hazmat.primitives.asymmetric import ed25519
 from fastapi.testclient import TestClient
 
 from bridge.markets import BASE_URL, Reader
 from bridge.predictions import ROUTES
+from bridge.private_api import Credentials
 from bridge.server import create_app
 
 
@@ -19,8 +22,10 @@ class BridgeTest(unittest.TestCase):
             market = {"ticker": "KXHIGHNY-TEST", "title": "Test market"}
             return {"markets": [market]} if "?" in url else {"market": market}
 
+        self.key = ed25519.Ed25519PrivateKey.generate()
+        credentials = Credentials("production", "test-key", self.key)
         self.token = "a" * 64
-        self.client = self.enterContext(TestClient(create_app(Reader(fetch=fetch), token=self.token)))
+        self.client = self.enterContext(TestClient(create_app(Reader(fetch=fetch), token=self.token, credentials=credentials)))
         self.headers = {"Authorization": f"Bearer {self.token}",
                         "Accept": "application/json, text/event-stream"}
         init = self.rpc("initialize", {"protocolVersion": "2025-11-25",
@@ -45,21 +50,33 @@ class BridgeTest(unittest.TestCase):
 
     def test_tool_discovery_and_live_adapter(self):
         found = self.rpc("tools/list")["result"]["tools"]
-        self.assertEqual(len(found), 5)
-        self.assertNotIn("call_signed_endpoint", {tool["name"] for tool in found})
+        self.assertEqual(len(found), 10)
+        self.assertIn("call_signed_endpoint", {tool["name"] for tool in found})
         self.assertEqual(len(ROUTES), 44)
         row = self.tool("list_markets", limit=1, series_ticker="KXHIGHNY")
         self.assertFalse(row.get("isError"), row)
         self.assertIn("KXHIGHNY-TEST", json.dumps(row))
-        self.assertEqual(self.requests, [(BASE_URL + "/markets?limit=1&status=open&series_ticker=KXHIGHNY", {})])
+        self.assert_signed_request("/markets", "?limit=1&status=open&series_ticker=KXHIGHNY")
 
     def test_catalog_call_is_allowlisted(self):
         row = self.tool("call_public_endpoint", endpoint="get_exchange_status")
         self.assertFalse(row.get("isError"), row)
-        self.assertEqual(self.requests, [(BASE_URL + "/exchange/status", {})])
+        self.assert_signed_request("/exchange/status")
         self.assertTrue(self.tool("call_public_endpoint", endpoint="/portfolio/orders")["isError"])
         self.assertTrue(self.tool("get_market", ticker="../bad")["isError"])
         self.assertEqual(len(self.requests), 1)
+
+    def assert_signed_request(self, path, query=""):
+        self.assertEqual(len(self.requests), 1)
+        url, headers = self.requests[0]
+        self.assertEqual(url, BASE_URL + path + query)
+        self.assertEqual(headers["KALSHI-ACCESS-KEY"], "test-key")
+        payload = (headers["KALSHI-ACCESS-TIMESTAMP"] + "GET/trade-api/v2" + path).encode()
+        self.key.public_key().verify(base64.b64decode(headers["KALSHI-ACCESS-SIGNATURE"]), payload)
+
+    def test_missing_credentials_refuses_startup(self):
+        with self.assertRaisesRegex(ValueError, "Kalshi credentials"):
+            create_app(token=self.token)
 
     def test_auth(self):
         self.assertEqual(self.client.post("/mcp", json={}).status_code, 401)

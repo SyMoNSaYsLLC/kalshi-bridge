@@ -129,7 +129,7 @@ def call_prediction(reader, name, args):
                          for key, val in query.items()}, doseq=True)
     url = BASE_URL + path
     data = reader.fetch(url + ("?" + encoded if encoded else ""), {})
-    result = {"source": "Kalshi public REST", "data": data}
+    result = {"source": "Kalshi market-data REST", "data": data}
     if series_limit is not None:
         series = data.get("series")
         if not isinstance(series, list):

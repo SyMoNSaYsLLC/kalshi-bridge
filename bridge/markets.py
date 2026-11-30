@@ -66,11 +66,11 @@ class Reader:
         rows = result.get("markets")
         if not isinstance(rows, list):
             raise ValueError("Unexpected Kalshi market list")
-        return {"source": "Kalshi public REST", "markets": [summarize(row) for row in rows[:limit]],
+        return {"source": "Kalshi market-data REST", "markets": [summarize(row) for row in rows[:limit]],
                 "has_more": bool(result.get("cursor"))}
 
     def get_market(self, ticker):
         if not isinstance(ticker, str) or not re.fullmatch(TICKER_PATTERN, ticker):
             raise ValueError("Enter an uppercase Kalshi ticker, not a URL")
         result = self.fetch(BASE_URL + "/markets/" + ticker, {})
-        return {"source": "Kalshi public REST", "market": summarize(result.get("market"))}
+        return {"source": "Kalshi market-data REST", "market": summarize(result.get("market"))}
