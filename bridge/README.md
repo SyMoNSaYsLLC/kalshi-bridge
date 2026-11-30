@@ -35,6 +35,25 @@ Claude's servers make the request, so localhost will not work as the connector a
 
 The compact entry point exposes `list_markets` and `get_market` directly. For any of the 45 public GET operations from the Predictions 3.38.0 spec, use `list_public_endpoints` to discover the name and arguments, then `call_public_endpoint` to call it. This includes exchange status and schedule, markets, events, trades, order books, candles, series, and historical data. Calls always go to Kalshi; no sample data is served.
 
-The ForBridge screenshots and text also describe signed REST calls (orders, queue positions, fills, balances, subaccounts, settlements), write operations (create, amend, and cancel orders; transfers; key management), and WebSocket channels. Those are separate from this public GET catalog. They are not automatically registered as tools. In particular, an order draft and the user's submission are separate steps. The repository does not include private Drive files or Kalshi credentials.
+## 4. Enable signed reads and feeds (owner-only)
 
-[FastMCP's FastAPI integration guide](https://gofastmcp.com/docs/integrations/fastapi) shows the ASGI mount and lifespan used here.
+Public tools still need no Kalshi API key. To enable the private tools, set these variables in a separate, single-user bridge deployment:
+
+| Setting | Purpose |
+| --- | --- |
+| `KALSHI_ENABLE_PRIVATE_TOOLS=1` | Register the signed and WebSocket tools |
+| `KALSHI_KEY_ID` | The Kalshi key ID for this environment |
+| `KALSHI_PRIVATE_KEY_FILE` | Path to your PEM private key, mounted as a host secret |
+| `KALSHI_PRIVATE_ENV` | Defaults to `production`. Use `demo` only with a separate demo key. |
+
+Keep the bridge bearer token private too. Anyone with that token can call the enabled tools as the account owner, so don't share a private connector or enter the Kalshi private key in Claude. Use the narrowest credentials and account entitlements available. A demo setting affects signed tools, not the public production market catalog.
+
+- `list_signed_endpoints` shows all 48 authenticated GETs in the supplied Predictions spec. `call_signed_endpoint` uses an operation ID such as `GetBalance`, `GetOrders`, `GetOrderGroups`, or `GetFills`. It cannot call a write operation.
+- `list_feed_channels` and `sample_feed` cover bounded Predictions WebSocket reads. For example, pass `channel="orderbook_delta"` and one or more market tickers, `channel="cfbenchmarks_value_5hz"` with index IDs, or `channel="pyth_value"` with underlying tickers. Fill and user-order feeds use Kalshi's dedicated user host. Results are short samples, not a continuous relay.
+- `list_perps` lists production margin markets where available. `get_benchmark_value` reads a CF Benchmarks index via Kalshi's authenticated production passthrough. These are entry points, not the full Perps or direct CF Benchmarks APIs. Entitled external feeds and Margin WebSockets are separate and not wired here.
+
+## 5. Study the write requests without submitting them
+
+[Order Groups](ORDER_GROUPS.md) walks through the Python request and all seven related operations. The metadata in `endpoint_catalog.json` covers 145 Predictions REST operations: 45 public GETs, 48 signed GETs, and 52 writes. `private_api.preview_write()` gives you the method, URL, header names, JSON body, and documented success fields for a write. It does not sign or send the request, and it isn't registered as a FastMCP tool. Field presence checks in a preview are not exchange validation.
+
+[Kalshi production and demo URLs](https://docs.kalshi.com/getting_started/api_environments) · [Kalshi API keys](https://docs.kalshi.com/getting_started/api_keys) · [Kalshi WebSocket quickstart](https://docs.kalshi.com/getting_started/quick_start_websockets) · [FastMCP FastAPI integration](https://gofastmcp.com/docs/integrations/fastapi)

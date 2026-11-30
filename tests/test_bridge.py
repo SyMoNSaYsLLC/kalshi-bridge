@@ -45,7 +45,8 @@ class BridgeTest(unittest.TestCase):
 
     def test_tool_discovery_and_live_adapter(self):
         found = self.rpc("tools/list")["result"]["tools"]
-        self.assertEqual(len(found), 4)
+        self.assertEqual(len(found), 5)
+        self.assertNotIn("call_signed_endpoint", {tool["name"] for tool in found})
         self.assertEqual(len(ROUTES), 45)
         row = self.tool("list_markets", limit=1, series_ticker="KXHIGHNY")
         self.assertFalse(row.get("isError"), row)
