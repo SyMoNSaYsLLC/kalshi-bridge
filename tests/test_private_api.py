@@ -34,6 +34,14 @@ class PrivateApiTest(unittest.TestCase):
             self.credentials.get("CreateOrderGroup", {}, fetch)
         fetch.assert_called_once()
 
+    def test_hidden_operations_cannot_be_called_or_prepared(self):
+        fetch = Mock()
+        with self.assertRaisesRegex(ValueError, "excluded"):
+            self.credentials.get("GetEventContractExitTriggers", {"ticker": "ABC"}, fetch)
+        with self.assertRaisesRegex(ValueError, "excluded"):
+            preview_write("SetEventContractExitTrigger", {"ticker": "ABC"}, {})
+        fetch.assert_not_called()
+
     def test_path_identifier_does_not_change_target(self):
         with self.assertRaisesRegex(ValueError, "path identifier"):
             self.credentials.get("GetOrderGroup", {"order_group_id": "../other"}, Mock())

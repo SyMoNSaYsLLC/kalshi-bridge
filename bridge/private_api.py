@@ -18,7 +18,10 @@ CATALOG = json.loads(Path(__file__).with_name("endpoint_catalog.json").read_text
 def detail(operation):
     if operation not in CATALOG:
         raise ValueError("Use a documented Kalshi operation ID")
-    return CATALOG[operation]
+    route = CATALOG[operation]
+    if route.get("excluded"):
+        raise ValueError("This operation is excluded from the published API")
+    return route
 
 
 def validate(value, spec):

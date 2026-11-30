@@ -61,7 +61,7 @@ def make_mcp(reader: Reader, credentials: Credentials | None = None) -> FastMCP:
             """List documented authenticated Predictions GETs, or inspect one by operation ID."""
             if operation is None:
                 return {name: route["path"] for name, route in CATALOG.items()
-                        if route["signed"] and route["method"] == "GET"}
+                        if route["signed"] and route["method"] == "GET" and not route.get("excluded")}
             route = call(detail, operation)
             if not route["signed"] or route["method"] != "GET":
                 raise ToolError("Use a signed GET operation ID")
