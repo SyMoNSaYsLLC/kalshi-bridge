@@ -3,6 +3,7 @@ import re
 from urllib.parse import urlencode
 
 from bridge.markets import BASE_URL
+from bridge.private_api import CATALOG
 from bridge.public_catalog import CSV_PARAMS, PUBLIC_ROUTES
 TICKER = {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$", "maxLength": 200}
 TICKERS = {"type": "array", "items": TICKER, "minItems": 1, "maxItems": 10, "uniqueItems": True}
@@ -59,6 +60,9 @@ ROUTES = {
 }
 
 ROUTES.update(PUBLIC_ROUTES)
+EXCLUDED_PUBLIC_PATHS = {route["path"] for route in CATALOG.values()
+                         if route["method"] == "GET" and not route["signed"] and route.get("excluded")}
+ROUTES = {name: route for name, route in ROUTES.items() if route[1] not in EXCLUDED_PUBLIC_PATHS}
 
 
 def check(label, value, schema):

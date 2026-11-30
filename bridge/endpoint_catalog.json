@@ -48,6 +48,7 @@
       "client_order_id",
       "min_bids"
     ],
+    "excluded": true,
     "method": "PUT",
     "parameters": {
       "rfq_batch_id": {
@@ -345,6 +346,7 @@
   },
   "ConfirmRFQBatchQuote": {
     "body_fields": [],
+    "excluded": true,
     "method": "PUT",
     "parameters": {
       "batch_quote_id": {
@@ -491,6 +493,7 @@
       "flight_number",
       "scheduled_date"
     ],
+    "excluded": true,
     "method": "POST",
     "parameters": {},
     "path": "/flight_disruption_markets",
@@ -604,6 +607,7 @@
   },
   "CreateOrderWithExitTrigger": {
     "body_fields": [],
+    "excluded": true,
     "method": "POST",
     "parameters": {},
     "path": "/portfolio/events/orders/with_exit_trigger",
@@ -688,6 +692,7 @@
       "target_cost_dollars",
       "target_cost_excludes_fees"
     ],
+    "excluded": true,
     "method": "POST",
     "parameters": {},
     "path": "/communications/rfq_batches",
@@ -708,6 +713,7 @@
       "rest_remainder",
       "subaccount"
     ],
+    "excluded": true,
     "method": "POST",
     "parameters": {
       "rfq_batch_id": {
@@ -837,6 +843,7 @@
   },
   "DeleteEventContractExitTrigger": {
     "body_fields": [],
+    "excluded": true,
     "method": "DELETE",
     "parameters": {
       "kind": {
@@ -956,6 +963,7 @@
   },
   "DeleteRFQBatch": {
     "body_fields": [],
+    "excluded": true,
     "method": "DELETE",
     "parameters": {
       "rfq_batch_id": {
@@ -974,6 +982,7 @@
   },
   "DeleteRFQBatchQuote": {
     "body_fields": [],
+    "excluded": true,
     "method": "DELETE",
     "parameters": {
       "batch_quote_id": {
@@ -1369,6 +1378,7 @@
   },
   "GetEventContractExitTriggers": {
     "body_fields": [],
+    "excluded": true,
     "method": "GET",
     "parameters": {
       "kind": {
@@ -2016,6 +2026,7 @@
   },
   "GetFlightDisruptionAvailability": {
     "body_fields": [],
+    "excluded": true,
     "method": "GET",
     "parameters": {},
     "path": "/flight_disruption_markets/availability",
@@ -2036,6 +2047,7 @@
   },
   "GetFlights": {
     "body_fields": [],
+    "excluded": true,
     "method": "GET",
     "parameters": {
       "carrier": {
@@ -3491,6 +3503,7 @@
   },
   "GetRFQBatch": {
     "body_fields": [],
+    "excluded": true,
     "method": "GET",
     "parameters": {
       "rfq_batch_id": {
@@ -3511,6 +3524,7 @@
   },
   "GetRFQBatchBestQuotes": {
     "body_fields": [],
+    "excluded": true,
     "method": "GET",
     "parameters": {
       "rfq_batch_id": {
@@ -3531,6 +3545,7 @@
   },
   "GetRFQBatchQuotes": {
     "body_fields": [],
+    "excluded": true,
     "method": "GET",
     "parameters": {
       "rfq_batch_id": {
@@ -3551,6 +3566,7 @@
   },
   "GetRFQBatches": {
     "body_fields": [],
+    "excluded": true,
     "method": "GET",
     "parameters": {
       "cursor": {
@@ -4393,6 +4409,7 @@
       "stop_loss_price",
       "take_profit_price"
     ],
+    "excluded": true,
     "method": "PUT",
     "parameters": {
       "subaccount": {
