@@ -68,25 +68,7 @@ Claude's servers make the request, so localhost will not work as the connector a
 
 ## Find the code
 
-| File | What to look for |
-| --- | --- |
-| [`server.py`](server.py) | FastMCP tools, FastAPI hosting, and bridge-token checks |
-| [`markets.py`](markets.py) | Market examples and the HTTP client |
-| [`predictions.py`](predictions.py) and [`public_catalog.py`](public_catalog.py) | Market-data routes and input limits |
-| [`private_api.py`](private_api.py) | Kalshi key loading, signatures, account reads, and offline write previews |
-| [`feeds.py`](feeds.py) | Short WebSocket samples |
-| [`build_endpoint_catalog.py`](build_endpoint_catalog.py) | Regenerates the runtime catalog from the source spec |
-
-See the [API tools guide](../guides/API_TOOLS.md) for coverage and examples.
-
-## Regenerate the catalog from the endpoint reference
-
-The bridge uses the committed [endpoint catalog](endpoint_catalog.json). It does not need the raw OpenAPI document at runtime. To regenerate, obtain the version of the [Kalshi Predictions OpenAPI specification](https://docs.kalshi.com/llms.txt#openapi-specs) you intend to target and save it outside the repo. Pass its local path to the generator. Review any differences before updating the committed catalog; the live specification may be newer than the current catalog.
-
-```bash
-python -m pip install PyYAML
-python -m bridge.build_endpoint_catalog /path/to/predictions.openapi.yaml
-python -m bridge.build_endpoint_catalog /path/to/predictions.openapi.yaml --check
-```
-
-Commit the generated `bridge/endpoint_catalog.json` with source changes. The generator records route metadata; public operations still need the public dispatcher’s parameter and response handling before being exposed.
+- [server.py](server.py): Start here for tool registration, the FastAPI app, and Claude's bearer-token checks.
+- [kalshi/](kalshi/README.md): The Kalshi API client, signing, route catalogs, and WebSocket samples.
+- [API tools and examples](../guides/README.md): Learn which tools are available and how to use them.
+- [Maintenance scripts](../scripts/README.md): Regenerate the endpoint catalog.

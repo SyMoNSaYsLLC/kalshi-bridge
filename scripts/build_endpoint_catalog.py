@@ -1,6 +1,6 @@
-"""Convert ApiEndpoints.md (raw OpenAPI YAML) to small runtime metadata.
+"""Convert a local Kalshi OpenAPI YAML file to small runtime metadata.
 
-Usage: python -m bridge.build_endpoint_catalog ApiEndpoints.md
+Usage: python -m scripts.build_endpoint_catalog /path/to/predictions.openapi.yaml
 Install PyYAML to regenerate; running the bridge does not require it.
 """
 import argparse
@@ -67,7 +67,7 @@ def build_catalog(spec):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("--output", type=Path, default=Path(__file__).with_name("endpoint_catalog.json"))
+    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / "bridge" / "kalshi" / "endpoint_catalog.json")
     parser.add_argument("--check", action="store_true", help="Check instead of rewriting the catalog")
     args = parser.parse_args()
     import yaml

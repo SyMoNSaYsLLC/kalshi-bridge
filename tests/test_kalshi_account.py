@@ -6,8 +6,10 @@ from unittest.mock import Mock
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from bridge.feeds import sample
-from bridge.private_api import CATALOG, Credentials, preview_write
+from bridge.kalshi.websocket import sample
+from bridge.kalshi.account import get_account
+from bridge.kalshi.endpoint_catalog import CATALOG, preview_write
+from bridge.kalshi.signing import Credentials
 
 
 class PrivateApiTest(unittest.TestCase):
@@ -25,26 +27,26 @@ class PrivateApiTest(unittest.TestCase):
 
     def test_production_signed_get_and_no_write(self):
         fetch = Mock(return_value={"orders": []})
-        self.credentials.get("GetOrders", {"limit": 4}, fetch)
+        get_account(self.credentials, "GetOrders", {"limit": 4}, fetch)
         url, headers = fetch.call_args.args
         self.assertEqual(url, "https://external-api.kalshi.com/trade-api/v2/portfolio/orders?limit=4")
         p = (headers["KALSHI-ACCESS-TIMESTAMP"] + "GET/trade-api/v2/portfolio/orders").encode()
         self.key.public_key().verify(base64.b64decode(headers["KALSHI-ACCESS-SIGNATURE"]), p)
         with self.assertRaisesRegex(ValueError, "signed GET"):
-            self.credentials.get("CreateOrderGroup", {}, fetch)
+            get_account(self.credentials, "CreateOrderGroup", {}, fetch)
         fetch.assert_called_once()
 
     def test_hidden_operations_cannot_be_called_or_prepared(self):
         fetch = Mock()
         with self.assertRaisesRegex(ValueError, "excluded"):
-            self.credentials.get("GetEventContractExitTriggers", {"ticker": "ABC"}, fetch)
+            get_account(self.credentials, "GetEventContractExitTriggers", {"ticker": "ABC"}, fetch)
         with self.assertRaisesRegex(ValueError, "excluded"):
             preview_write("SetEventContractExitTrigger", {"ticker": "ABC"}, {})
         fetch.assert_not_called()
 
     def test_path_identifier_does_not_change_target(self):
         with self.assertRaisesRegex(ValueError, "path identifier"):
-            self.credentials.get("GetOrderGroup", {"order_group_id": "../other"}, Mock())
+            get_account(self.credentials, "GetOrderGroup", {"order_group_id": "../other"}, Mock())
 
     def test_production_socket_routes(self):
         for channel, selector, symbol, host, kind in (

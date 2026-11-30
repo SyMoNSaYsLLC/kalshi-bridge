@@ -58,4 +58,4 @@ Paths below are relative to `/trade-api/v2`. Every row uses the three Kalshi sig
 | [Trigger group](https://docs.kalshi.com/api-reference/order-groups/trigger-order-group) | `PUT /portfolio/order_groups/{id}/trigger` | `{}` | `200`, no result fields |
 | [Delete group](https://docs.kalshi.com/api-reference/order-groups/delete-order-group) | `DELETE /portfolio/order_groups/{id}` | None | `200`, no result fields |
 
-Trigger and delete can affect existing orders. Treat them as separate actions, not as variants of a read. For the next API family, keep the same five fields and one small example; don't duplicate signing logic in every function. See [the active MCP tools](server.py) for the difference between a decorated tool and a documented recipe.
+Trigger and delete can affect existing orders. Treat them as separate actions, not as variants of a read. For the next API family, keep the same five fields and one small example; don't duplicate signing logic in every function. See [the active MCP tools](../bridge/server.py) for the difference between a decorated tool and a documented recipe.

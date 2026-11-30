@@ -10,6 +10,7 @@ Connect the Claude app to live Kalshi market data, account tools, and WebSocket 
 | --- | --- |
 | [`bridge/`](bridge/README.md) | Setup steps and a map of the Python server |
 | [`guides/`](guides/README.md) | API coverage, examples, and links to maintenance instructions |
+| [`scripts/`](scripts/README.md) | Maintenance commands for the endpoint catalog |
 | [`tests/`](tests/README.md) | Offline tests. No real keys or network requests needed |
 | [`legal/`](legal/README.md) | MIT license and project notices |
 

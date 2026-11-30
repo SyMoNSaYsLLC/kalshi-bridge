@@ -2,9 +2,9 @@
 import re
 from urllib.parse import urlencode
 
-from bridge.markets import BASE_URL
-from bridge.private_api import CATALOG
-from bridge.public_catalog import CSV_PARAMS, PUBLIC_ROUTES
+from bridge.kalshi.market_data import BASE_URL
+from bridge.kalshi.endpoint_catalog import CATALOG
+from bridge.kalshi.market_routes import CSV_PARAMS, PUBLIC_ROUTES
 TICKER = {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$", "maxLength": 200}
 TICKERS = {"type": "array", "items": TICKER, "minItems": 1, "maxItems": 10, "uniqueItems": True}
 LIMIT = {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}
@@ -128,10 +128,11 @@ def call_prediction(reader, name, args):
     encoded = urlencode({key: str(val).lower() if type(val) is bool else val
                          for key, val in query.items()}, doseq=True)
     url = BASE_URL + path
-    data = reader.fetch(url + ("?" + encoded if encoded else ""), {})
+    options = {"series_limit": series_limit} if series_limit is not None else {}
+    data = reader.fetch(url + ("?" + encoded if encoded else ""), {}, **options)
     result = {"source": "Kalshi market-data REST", "data": data}
     if series_limit is not None:
-        series = data.get("series")
+        series = [] if "series" in data and data["series"] is None else data.get("series")
         if not isinstance(series, list):
             raise ValueError("Unexpected series list response")
         result["data"] = {"series": series[:series_limit], "truncated": len(series) > series_limit}

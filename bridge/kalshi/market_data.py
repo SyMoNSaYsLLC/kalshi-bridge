@@ -1,6 +1,7 @@
 """Read live data from fixed public Kalshi GET routes."""
 import json
 import re
+from itertools import islice
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -16,11 +17,47 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def get_json(url, headers):
+MAX_RESPONSE_BYTES = 1024**2
+MAX_SERIES_BYTES = 4 * MAX_RESPONSE_BYTES
+
+
+class BoundedStream:
+    def __init__(self, stream, limit):
+        self.stream = stream
+        self.remaining = limit
+
+    def read(self, size):
+        data = self.stream.read(min(size, self.remaining + 1))
+        self.remaining -= len(data)
+        if self.remaining < 0:
+            raise ValueError("Series sample exceeded the size limit; try a smaller limit or a category")
+        return data
+
+
+def series_sample(stream, limit):
+    import ijson
+
+    try:
+        events = ijson.parse(BoundedStream(stream, MAX_SERIES_BYTES), use_float=True)
+        for prefix, event, _ in events:
+            if prefix == "series":
+                if event == "null":
+                    return {"series": []}
+                if event == "start_array":
+                    return {"series": list(islice(ijson.items(events, "series.item"), limit + 1))}
+                break
+    except (ijson.JSONError, OverflowError, UnicodeError):
+        raise ValueError("Provider returned invalid series JSON") from None
+    raise ValueError("Unexpected series list response")
+
+
+def get_json(url, headers, *, series_limit=None):
     req = Request(url, method="GET", headers={"Accept": "application/json", **headers})
     try:
         with build_opener(NoRedirect()).open(req, timeout=8) as rsp:
-            raw = rsp.read(1_048_577)
+            if series_limit is not None:
+                return series_sample(rsp, series_limit)
+            raw = rsp.read(MAX_RESPONSE_BYTES + 1)
     except HTTPError as exc:
         status = exc.code
         exc.close()
@@ -29,7 +66,7 @@ def get_json(url, headers):
         raise ValueError(f"Upstream HTTP {status}{hint}") from None
     except (URLError, OSError):
         raise ValueError("Data provider was unreachable or timed out") from None
-    if len(raw) > 1_048_576:
+    if len(raw) > MAX_RESPONSE_BYTES:
         raise ValueError("Provider response exceeded the size limit")
     try:
         result = json.loads(raw)
@@ -68,6 +105,16 @@ class Reader:
             raise ValueError("Unexpected Kalshi market list")
         return {"source": "Kalshi market-data REST", "markets": [summarize(row) for row in rows[:limit]],
                 "has_more": bool(result.get("cursor"))}
+
+    def list_perps(self, limit):
+        """Return a bounded sample from Kalshi's unpaginated Perps markets list."""
+        if type(limit) is not int or not 1 <= limit <= 10:
+            raise ValueError("limit must be an integer from 1 through 10")
+        result = self.fetch(BASE_URL + "/margin/markets", {})
+        markets = result.get("markets")
+        if not isinstance(markets, list):
+            raise ValueError("Unexpected Kalshi Perps market list")
+        return {**result, "markets": markets[:limit], "truncated": len(markets) > limit}
 
     def get_market(self, ticker):
         if not isinstance(ticker, str) or not re.fullmatch(TICKER_PATTERN, ticker):
