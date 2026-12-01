@@ -46,11 +46,27 @@ without changing DNS or other site routes:
 - `/.well-known/oauth-protected-resource/mcp/kalshi` for MCP discovery.
 - `/.well-known/oauth-authorization-server/mcp/kalshi` for OAuth discovery.
 
+For the existing Caddy 2.6.2 site block in `SyMoNeuRaL-Server/ops/Caddyfile`,
+add this matcher and handler before the final `handle { file_server }` fallback.
+Keep every existing route unchanged:
+
+```caddyfile
+@kalshi_mcp path /mcp/kalshi /mcp/kalshi/* /.well-known/oauth-protected-resource/mcp/kalshi /.well-known/oauth-authorization-server/mcp/kalshi
+skip_log @kalshi_mcp
+handle @kalshi_mcp {
+    reverse_proxy 127.0.0.1:8787 {
+        flush_interval -1
+    }
+}
+```
+
+`skip_log` is the spelling used by Caddy 2.6; later releases call it
+`log_skip`. It keeps OAuth codes and query strings out of the site access log.
 Preserve the request path, `Authorization`, `Host`, and HTTPS forwarding headers.
-Do not log `Authorization`, OAuth codes, query strings, token responses, or tool
-results. Disable access logs for this connector. The reverse proxy needs no
-shared API key. Do not route `/authorize`, `/token`, or `/register` at the site
-root; the bridge scopes those paths under `/mcp/kalshi`.
+Do not log token responses or tool results in the bridge. The reverse proxy needs
+no shared API key. Do not route `/authorize`, `/token`, or `/register` at the
+site root; the bridge scopes those paths under `/mcp/kalshi`. Run `caddy validate`
+against the full site config before reloading, then check existing site routes.
 
 Before connecting Claude, verify these public documents return JSON:
 
@@ -94,8 +110,8 @@ balance. In the tool activity, check for `search_markets`, `get_market`, and
 `get_balance`. Positions and fills use the same Kalshi sign-in. No Claude Code,
 local Desktop configuration, or Anthropic API key is required.
 
-Once the new connector succeeds, remove the old **Kalshi Public** connector
-whose temporary tunnel URL was used for the earlier test.
+Use only this connector. Remove any earlier **Kalshi Public** test connector
+whose temporary tunnel URL was used for an earlier test.
 
 ## Local tests
 
