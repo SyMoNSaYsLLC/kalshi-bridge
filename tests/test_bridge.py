@@ -55,7 +55,7 @@ class BridgeTest(unittest.TestCase):
 
     def test_tool_discovery_and_live_adapter(self):
         found = self.rpc("tools/list")["result"]["tools"]
-        self.assertEqual(len(found), 10)
+        self.assertEqual(len(found), 11)
         self.assertIn("call_signed_endpoint", {tool["name"] for tool in found})
         self.assertEqual(len(ROUTES), 44)
         row = self.tool("list_markets", limit=1, series_ticker="KXHIGHNY")
@@ -99,6 +99,24 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(self.client.post("/mcp", json={}).status_code, 401)
         self.assertEqual(self.client.post("/mcp", headers={
             **self.headers, "Origin": "https://unknown.invalid"}, json={}).status_code, 403)
+
+    def test_fixed_header_alternative_and_ambiguity(self):
+        self.assertEqual(self.client.post("/mcp", headers={
+            **self.headers, "x-api-key": self.token}, json={}).status_code, 401)
+        self.headers.pop("Authorization")
+        self.headers["x-api-key"] = self.token
+        self.assertIn("tools", self.rpc("tools/list")["result"])
+
+    def test_cf_history_route_and_aligned_timestamp(self):
+        rejected = self.tool("get_benchmark_history", index_id="BRTI", timespan="HOUR",
+                             timestamp="2026-08-21T14:15:00.000Z")
+        self.assertTrue(rejected.get("isError"), rejected)
+        self.assertEqual(self.requests, [])
+        result = self.tool("get_benchmark_history", index_id="BRTI", timespan="HOUR",
+                           timestamp="2026-08-21T14:00:00Z")
+        self.assertFalse(result.get("isError"), result)
+        self.assert_signed_request("/cfbenchmarks/history/values",
+                                   "?id=BRTI&timespan=HOUR&timestamp=2026-08-21T14%3A00%3A00.000Z")
 
     def test_missing_token_refuses_startup(self):
         with self.assertRaisesRegex(ValueError, "BRIDGE_TOKEN"):
