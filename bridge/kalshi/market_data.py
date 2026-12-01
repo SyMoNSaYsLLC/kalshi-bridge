@@ -4,7 +4,7 @@ import re
 from itertools import islice
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 BASE_URL = "https://external-api.kalshi.com/trade-api/v2"
 TICKER_PATTERN = r"[A-Z0-9_-]{1,128}"
@@ -54,7 +54,7 @@ def series_sample(stream, limit):
 def get_json(url, headers, *, series_limit=None):
     req = Request(url, method="GET", headers={"Accept": "application/json", **headers})
     try:
-        with build_opener(NoRedirect()).open(req, timeout=8) as rsp:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=8) as rsp:
             if series_limit is not None:
                 return series_sample(rsp, series_limit)
             raw = rsp.read(MAX_RESPONSE_BYTES + 1)
