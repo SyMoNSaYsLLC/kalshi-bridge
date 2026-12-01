@@ -2,6 +2,10 @@
 
 [Home](../../README.md) / [Bridge](../README.md) / Kalshi adapter
 
+These are retained pre-OAuth helpers. The active per-user connector in
+`bridge/oauth_server.py` does not import them. The active connector calls
+Kalshi's hosted MCP endpoint with each user's scoped OAuth token.
+
 | When you need to… | Open this file |
 | --- | --- |
 | Fetch market data or change the HTTP response limits | [market_data.py](market_data.py) |

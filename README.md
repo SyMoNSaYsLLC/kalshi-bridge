@@ -1,23 +1,19 @@
 # Kalshi Bridge
 
-Connect the Claude app to live Kalshi market data, account tools, and WebSocket feeds. The Python bridge uses FastMCP and FastAPI, signs requests with a Kalshi key held on your server, and defaults to production.
+One account-enabled Python FastMCP connector for the Claude app at
+`https://symoneural.com/mcp/kalshi`. It uses Streamable HTTP, per-user Kalshi OAuth,
+and Kalshi's hosted MCP endpoint. Each user signs in on Kalshi and grants
+`read::mcp_portfolio`. The bridge holds each Kalshi access and refresh token in
+encrypted server storage. Claude receives only a bridge-issued token.
 
-**[Start here: create your key, run the bridge, and connect Claude](bridge/README.md)** · [Open the server code](bridge/server.py)
+The connector exposes five read-only tools: `search_markets`, `get_market`,
+`get_balance`, `get_positions`, and `get_fills`. Market and account calls use the
+same connector. The server has no shared Kalshi API key or shared connector token.
+It cannot place or cancel orders.
 
-## Find your way around
+[Deployment and Claude setup](bridge/README.md) · [Current tools](guides/API_TOOLS.md)
+· [Kalshi's official MCP guide](https://docs.kalshi.com/getting_started/mcp)
 
-| Folder | What it contains |
-| --- | --- |
-| [`bridge/`](bridge/README.md) | Setup steps and a map of the Python server |
-| [`guides/`](guides/README.md) | API coverage, examples, and links to maintenance instructions |
-| [`scripts/`](scripts/README.md) | Maintenance commands for the endpoint catalog |
-| [`tests/`](tests/README.md) | Offline tests. No real keys or network requests needed |
-| [`legal/`](legal/README.md) | MIT license and project notices |
-
-## What connects to what
-
-```text
-Claude app ── HTTPS /mcp + bridge token ──> Kalshi Bridge ── signed requests ──> Kalshi
-```
-
-The bridge token never replaces your Kalshi key. Keep the private key on the server, outside Git and synced folders. [See supported tools and limits](guides/API_TOOLS.md).
+The older `bridge/kalshi/` signed REST and WebSocket helpers remain in the repo
+for reference and existing tests. They are not imported by the OAuth server or
+exposed as MCP tools.

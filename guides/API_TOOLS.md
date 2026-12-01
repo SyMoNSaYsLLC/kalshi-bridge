@@ -1,17 +1,25 @@
-# Kalshi API tools
+# Active Kalshi MCP tools
 
 [Home](../README.md) / [Guides](README.md) / API tools
 
-## Tool coverage
+One OAuth connector exposes these read-only tools. Every call goes to Kalshi's
+hosted MCP resource at `https://api.elections.kalshi.com/mcp` using the current
+user's Kalshi token. The token is never sent to another Kalshi API host or to
+Claude.
 
-The compact entry point exposes `list_markets` and `get_market` directly. For any of the 44 published public GET operations from the Predictions 3.38.0 spec, use `list_public_endpoints` to discover the name and arguments, then `call_public_endpoint` to call it. This includes exchange status and schedule, markets, events, trades, order books, candles, series, and historical data. These are public-data endpoints in Kalshi’s documentation, but the bridge signs them too. No sample data is served.
+| Tool | What it reads |
+| --- | --- |
+| `search_markets` | Prediction-market candidates for a query |
+| `get_market` | A market's prices, status, and rules |
+| `get_balance` | The signed-in user's balance |
+| `get_positions` | The signed-in user's positions |
+| `get_fills` | The signed-in user's recent fills |
 
-- `list_signed_endpoints` shows the 42 published authenticated GETs in the supplied Predictions spec. `call_signed_endpoint` uses an operation ID such as `GetBalance`, `GetOrders`, `GetOrderGroups`, or `GetFills`. It cannot call a write operation.
-- `list_feed_channels` and `sample_feed` cover bounded Predictions WebSocket reads. For example, pass `channel="orderbook_delta"` and one or more market tickers, `channel="cfbenchmarks_value_5hz"` with index IDs, or `channel="pyth_value"` with underlying tickers. Fill and user-order feeds use Kalshi's dedicated user host. Results are short samples, not a continuous relay.
-- `list_perps` lists margin markets where available in the configured environment. `get_benchmark_value` reads a CF Benchmarks index via Kalshi's authenticated production passthrough. These are entry points, not the full Perps or direct CF Benchmarks APIs. Entitled external feeds and Margin WebSockets are separate and not wired here.
+Kalshi requires the `read::mcp_portfolio` OAuth scope for account reads. The
+bridge requires sign-in for the whole connector and forwards no trade actions.
+See [Kalshi's MCP tool list](https://docs.kalshi.com/getting_started/mcp#available-tools).
 
-## Write examples
-
-[Order Groups](ORDER_GROUPS.md) walks through the Python request and all seven related operations. The metadata in `endpoint_catalog.json` covers 145 Predictions REST operations: 45 public GETs, 48 signed GETs, and 52 writes. `endpoint_catalog.preview_write()` gives you the method, URL, header names, JSON body, and documented success fields for a write. It does not sign or send the request, and it isn't registered as a FastMCP tool. Seventeen entries are marked `x-excluded` by the spec. They stay in the catalog for reference and cannot be called or previewed. Field presence checks in a preview are not exchange validation.
-
-[Kalshi production and demo URLs](https://docs.kalshi.com/getting_started/api_environments) · [Kalshi API keys](https://docs.kalshi.com/getting_started/api_keys) · [Kalshi WebSocket quickstart](https://docs.kalshi.com/getting_started/quick_start_websockets) · [FastMCP FastAPI integration](https://gofastmcp.com/docs/integrations/fastapi)
+The pre-OAuth signed REST adapter, WebSocket examples, and endpoint catalog are
+still in `bridge/kalshi/` for reference. They are not imported by the running
+OAuth connector and are not exposed as MCP tools. The [order-group example](ORDER_GROUPS.md)
+is an offline reference; it does not send orders.

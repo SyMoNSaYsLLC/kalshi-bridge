@@ -1,74 +1,109 @@
-# Run the bridge and connect Claude
+# Deploy the Kalshi OAuth connector
 
 [Home](../README.md) / Bridge
 
-**Start here:** [Create the Kalshi key](#1-create-a-production-api-key) → [Start the server](#2-start-it-locally) → [Connect Claude](#3-add-it-to-the-claude-app-not-claude-code).
+The only MCP URL is `https://symoneural.com/mcp/kalshi`. This is a Python 3.11+
+FastMCP Streamable HTTP server. It proxies five read-only tools to Kalshi's
+official [hosted MCP endpoint](https://docs.kalshi.com/getting_started/mcp),
+using each user's own OAuth token for that endpoint. It has no Kalshi API key,
+private signing key, Anthropic key, or shared connector token.
 
-The **Kalshi key** stays on the machine running the bridge. The **bridge token** is the only credential you give Claude. This configuration is for one account owner; don't reuse or share the token.
+## 1. Install and run behind the existing proxy
 
-## 1. Create a production API key
-
-1. Sign in to your [Kalshi production profile](https://kalshi.com/account/profile). In **API Keys**, select **Create New API Key**.
-2. Give the key a name you’ll recognize, such as **Kalshi Bridge Production**. Keep Ed25519, Kalshi’s default, or select RSA if another client that uses this key requires it. If the form lets you choose scopes, use `read` only for this bridge.
-3. Save the downloaded `.txt` file immediately and record the matching **Key ID**. Kalshi won’t let you retrieve the private key again after you close the page. Keep the complete PEM file, including its `BEGIN` and `END` lines, unchanged. The name you entered is a label, not the Key ID.
-4. Store the file outside the repo and synced folders, where only the account running the bridge can read it. On Windows, one option is to paste `%LOCALAPPDATA%` into File Explorer, create `KalshiBridge\secrets`, and save the file as `production-key.txt` there. That folder and filename are examples, not Kalshi requirements. You can keep the original filename and point the bridge to it.
-
-See [Kalshi’s official API key guide](https://docs.kalshi.com/getting_started/api_keys).
-
-### Configure the bridge
-
-Every running bridge needs a key ID and private key file. Configure these on the server, never in Claude:
-
-| Setting | Purpose |
-| --- | --- |
-| `KALSHI_KEY_ID` | The Kalshi key ID for this environment |
-| `KALSHI_PRIVATE_KEY_FILE` | Path to your PEM private key, mounted as a host secret |
-| `KALSHI_PRIVATE_ENV` | Defaults to `production`. Use `demo` only with a separate demo key. |
-
-Keep the bridge bearer token private too. Anyone with that token can call the enabled tools as the account owner, so don't share a private connector or enter the Kalshi private key in Claude. Use the narrowest credentials and account entitlements available. The server signs every Kalshi request with the configured key; there is no unsigned fallback. Keep this deployment single-user.
-
-Windows PowerShell example (adjust the filename or path if you saved the download elsewhere). Run this in the same window you use to start the server:
-
-```powershell
-$env:KALSHI_PRIVATE_KEY_FILE = Join-Path $env:LOCALAPPDATA 'KalshiBridge\secrets\production-key.txt'
-$env:KALSHI_KEY_ID = (Read-Host 'Kalshi API key ID (not the private key)').Trim()
-$env:KALSHI_PRIVATE_ENV = 'production'
-```
-
-On other hosts, set `KALSHI_PRIVATE_KEY_FILE` to the absolute path of a private file or mounted secret that the bridge can read.
-
-## 2. Start it locally
-
-After setting your Kalshi credentials, run from the repository root in a Python 3.11+ virtual environment:
+From the repository root on the host:
 
 ```bash
-python -m pip install -r bridge/requirements.txt
-export BRIDGE_TOKEN="$(python -c 'import secrets; print(secrets.token_hex(32))')"
-python -m uvicorn bridge.server:from_env --factory --host 127.0.0.1 --port 8787 --limit-concurrency 16 --no-access-log
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
-On Windows PowerShell, replace the `export` line with:
+Generate two independent server-internal secrets and place them in the host's
+secret store or protected service environment. Neither is sent to Claude or
+Kalshi. Keep the same values across restarts:
 
-```powershell
-$env:BRIDGE_TOKEN = python -c "import secrets; print(secrets.token_hex(32))"
+```bash
+.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))'
+.venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
 ```
 
-The address is `http://127.0.0.1:8787/mcp`. The running server makes signed calls to Kalshi. If an upstream request fails, the tool reports an error. [Offline tests](../tests/README.md) use a mock provider.
+| Environment variable | Value |
+| --- | --- |
+| `OAUTH_JWT_SIGNING_KEY` | First generated value, at least 32 characters |
+| `OAUTH_STORAGE_KEY` | Second generated Fernet key |
+| `OAUTH_STORE_PATH` | Absolute persistent private directory, such as `/var/lib/kalshi-bridge/oauth` |
 
-## 3. Add it to the Claude app (not Claude Code)
+Restrict the storage directory to the service account. It must survive
+restarts and must not be in Git or a synced folder. Run one Uvicorn worker:
 
-1. On a host you control, keep Uvicorn private. Put an HTTPS reverse proxy on port 443 or managed service in front and forward `/mcp` to it. Rate-limit requests, preserve `Authorization`, and do not log that header. Set a fresh `BRIDGE_TOKEN` in the host's secret settings, not in Git.
-2. In Claude, open **Customize → Connectors → Add → Custom → Web** (or **Add custom connector**, depending on your plan). Enter your reachable URL, such as `https://bridge.example.com/mcp`.
-3. Choose **No sign in** under Authentication (the bridge uses a bearer token instead of OAuth), then add the fixed request header `Authorization` with value `Bearer YOUR_BRIDGE_TOKEN`. Use the actual host token and enable the connector in a chat.
-4. Try: “Use Kalshi Bridge to list three open markets in the KXHIGHNY series. Show titles and tickers only.”
+```bash
+.venv/bin/python -m uvicorn bridge.server:from_env --factory --host 127.0.0.1 --port 8787 --workers 1 --no-access-log
+```
 
-Claude's servers make the request, so localhost will not work as the connector address. If your connector setup does not offer fixed request headers, do not disable auth; use a supporting client or put an appropriate OAuth gateway in front. If your client sends an `Origin` header, configure only the specific trusted origin(s) in comma-separated `BRIDGE_ALLOWED_ORIGINS`; the server rejects unlisted origins.
+On the existing HTTPS proxy, forward these paths to `http://127.0.0.1:8787`
+without changing DNS or other site routes:
 
-[Claude remote connector instructions](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) · [Kalshi public market-data guide](https://docs.kalshi.com/getting_started/quick_start_market_data)
+- `/mcp/kalshi` and `/mcp/kalshi/*` for MCP, OAuth, callback, and the client document.
+- `/.well-known/oauth-protected-resource/mcp/kalshi` for MCP discovery.
+- `/.well-known/oauth-authorization-server/mcp/kalshi` for OAuth discovery.
 
-## Find the code
+Preserve the request path, `Authorization`, `Host`, and HTTPS forwarding headers.
+Do not log `Authorization`, OAuth codes, query strings, token responses, or tool
+results. Disable access logs for this connector. The reverse proxy needs no
+shared API key. Do not route `/authorize`, `/token`, or `/register` at the site
+root; the bridge scopes those paths under `/mcp/kalshi`.
 
-- [server.py](server.py): Start here for tool registration, the FastAPI app, and Claude's bearer-token checks.
-- [kalshi/](kalshi/README.md): The Kalshi API client, signing, route catalogs, and WebSocket samples.
-- [API tools and examples](../guides/README.md): Learn which tools are available and how to use them.
-- [Maintenance scripts](../scripts/README.md): Regenerate the endpoint catalog.
+Before connecting Claude, verify these public documents return JSON:
+
+```text
+https://symoneural.com/mcp/kalshi/healthz
+https://symoneural.com/mcp/kalshi/client.json
+https://symoneural.com/.well-known/oauth-protected-resource/mcp/kalshi
+https://symoneural.com/.well-known/oauth-authorization-server/mcp/kalshi
+```
+
+An unauthenticated POST to `/mcp/kalshi` must return `401` with a
+`WWW-Authenticate` challenge. It must never return a balance, position, or fill.
+
+## 2. Kalshi OAuth client and consent
+
+Kalshi's authorization-server metadata advertises Client ID Metadata Documents
+(CIMD), not automatic dynamic client registration. The bridge publishes its
+public client document at `https://symoneural.com/mcp/kalshi/client.json`; that
+URL is its client ID. The document declares the exact callback
+`https://symoneural.com/mcp/kalshi/auth/callback` and portfolio-read scope.
+FastMCP uses PKCE and its own consent page before redirecting to Kalshi.
+
+Kalshi may still require you to approve this app or register it manually. If
+Kalshi rejects the CIMD client, register this exact client ID and callback with
+Kalshi, request `read::mcp_portfolio`, and supply any registration instructions
+Kalshi provides. A Kalshi API key is not an OAuth client secret. The user who
+connects must review Kalshi's consent screen and select **Authorize**; the
+bridge cannot complete that sign-in on the user's behalf.
+
+## 3. Add the connector in Claude
+
+In the Claude app open **Customize → Connectors → Add custom connector**. Name
+it **Kalshi Bridge** and paste `https://symoneural.com/mcp/kalshi`. Continue,
+choose **Sign in now** or **Sign in when needed**, and leave request headers
+empty. Follow the browser to Kalshi, sign in to the primary account, review
+the requested **Read portfolio** permission, and authorize. Enable **Kalshi
+Bridge** in a chat.
+
+Ask Claude to search for one market and inspect its ticker, then read your
+balance. In the tool activity, check for `search_markets`, `get_market`, and
+`get_balance`. Positions and fills use the same Kalshi sign-in. No Claude Code,
+local Desktop configuration, or Anthropic API key is required.
+
+Once the new connector succeeds, remove the old **Kalshi Public** connector
+whose temporary tunnel URL was used for the earlier test.
+
+## Local tests
+
+```bash
+.venv/bin/python -m pip install -r tests/requirements.txt
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+The unit tests use fake user tokens and no live Kalshi account. They verify
+OAuth discovery, client registration, denial of unauthenticated account
+requests, and routing each tool call with the current user's token.
