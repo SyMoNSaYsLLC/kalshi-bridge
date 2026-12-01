@@ -37,7 +37,27 @@ $env:KALSHI_PRIVATE_ENV = 'production'
 
 On other hosts, set `KALSHI_PRIVATE_KEY_FILE` to the absolute path of a private file or mounted secret that the bridge can read.
 
-## 2. Start it locally
+## 2. Choose how to start it
+
+### Local stdio (desktop client starts the process)
+
+From the repository root, with the Kalshi read-only credentials above set in the
+client's process environment:
+
+```bash
+python -m pip install -r bridge/requirements.txt
+python -m bridge.server --stdio
+```
+
+Configure a stdio-capable desktop client to launch the virtual environment's
+Python with arguments `-m`, `bridge.server`, `--stdio` and with the repository
+root as its working directory. If that client cannot select a working
+directory, set `PYTHONPATH` to the absolute repository root in its local
+launch environment instead. This mode opens no listener and doesn't use
+`BRIDGE_TOKEN`. Keep the private key in a file outside the repo, not inline in
+client settings. The Claude Web custom-connector flow below is not stdio.
+
+### Hosted Streamable HTTP (existing FastAPI factory)
 
 After setting your Kalshi credentials, run from the repository root in a Python 3.11+ virtual environment:
 
@@ -57,9 +77,9 @@ The address is `http://127.0.0.1:8787/mcp`. The running server makes signed call
 
 ## 3. Add it to the Claude app (not Claude Code)
 
-1. On a host you control, keep Uvicorn private. Put an HTTPS reverse proxy on port 443 or managed service in front and forward `/mcp` to it. Rate-limit requests, preserve `Authorization`, and do not log that header. Set a fresh `BRIDGE_TOKEN` in the host's secret settings, not in Git.
+1. On a host you control, keep Uvicorn private. Put an HTTPS reverse proxy on port 443 or managed service in front and forward `/mcp` to it. Rate-limit requests and preserve the one credential header you use. Don't log `Authorization` or `x-api-key`. Set a fresh `BRIDGE_TOKEN` in host secret settings, not in Git.
 2. In Claude, open **Customize → Connectors → Add → Custom → Web** (or **Add custom connector**, depending on your plan). Enter your reachable URL, such as `https://bridge.example.com/mcp`.
-3. Choose **No sign in** under Authentication (the bridge uses a bearer token instead of OAuth), then add the fixed request header `Authorization` with value `Bearer YOUR_BRIDGE_TOKEN`. Use the actual host token and enable the connector in a chat.
+3. Choose **No sign in** only if your client allows fixed headers. Send either `Authorization: Bearer YOUR_BRIDGE_TOKEN` (the existing setup) or `x-api-key: YOUR_BRIDGE_TOKEN` (the fixed-header alternative). Use the same actual host token either way. Sending both or duplicate credential headers is rejected. The token never becomes a Kalshi signing header.
 4. Try: “Use Kalshi Bridge to list three open markets in the KXHIGHNY series. Show titles and tickers only.”
 
 Claude's servers make the request, so localhost will not work as the connector address. If your connector setup does not offer fixed request headers, do not disable auth; use a supporting client or put an appropriate OAuth gateway in front. If your client sends an `Origin` header, configure only the specific trusted origin(s) in comma-separated `BRIDGE_ALLOWED_ORIGINS`; the server rejects unlisted origins.
@@ -68,7 +88,7 @@ Claude's servers make the request, so localhost will not work as the connector a
 
 ## Find the code
 
-- [server.py](server.py): Start here for tool registration, the FastAPI app, and Claude's bearer-token checks.
+- [server.py](server.py): Start here for tool registration, the stdio command, and the authenticated FastAPI app.
 - [kalshi/](kalshi/README.md): The Kalshi API client, signing, route catalogs, and WebSocket samples.
 - [API tools and examples](../guides/README.md): Learn which tools are available and how to use them.
 - [Maintenance scripts](../scripts/README.md): Regenerate the endpoint catalog.
