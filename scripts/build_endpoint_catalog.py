@@ -67,7 +67,8 @@ def build_catalog(spec):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / "bridge" / "kalshi" / "endpoint_catalog.json")
+    parser.add_argument("--output", type=Path, required=True,
+                        help="Output or comparison path; use a scratch file for generation.")
     parser.add_argument("--check", action="store_true", help="Check instead of rewriting the catalog")
     args = parser.parse_args()
     import yaml

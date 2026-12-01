@@ -2,14 +2,15 @@
 
 [Home](../README.md) / Scripts
 
-[build_endpoint_catalog.py](build_endpoint_catalog.py) regenerates the [endpoint catalog](../bridge/kalshi/endpoint_catalog.json) from a local Kalshi Predictions OpenAPI YAML file. The running bridge does not need the YAML or PyYAML.
+[audit_coverage.py](audit_coverage.py) audits local provider specifications. It writes its report to stdout, never contacts an API, and cannot register tools. The separate [catalog helper](build_endpoint_catalog.py) produces a candidate metadata snapshot for manual review, not an automatically installed runtime catalog. The running bridge does not need YAML or PyYAML.
 
-Get the intended spec version from the [Kalshi documentation index](https://docs.kalshi.com/llms.txt#openapi-specs), save it outside the repo, and run from the repository root:
+Download the intended files from the [Kalshi documentation index](https://docs.kalshi.com/llms.txt#openapi-specs) into one local folder: `openapi.yaml`, `perps_openapi.yaml`, `perps_scm_openapi.yaml`, `asyncapi.yaml`, and `perps_asyncapi.yaml`. From the repository root:
 
 ```bash
 python -m pip install PyYAML
-python -m scripts.build_endpoint_catalog /path/to/predictions.openapi.yaml
-python -m scripts.build_endpoint_catalog /path/to/predictions.openapi.yaml --check
+python -m scripts.audit_coverage /path/to/specs > endpoint_docs.py
+python -m scripts.audit_coverage /path/to/specs --format markdown > ENDPOINT_COVERAGE.md
+python -m scripts.build_endpoint_catalog /path/to/specs/openapi.yaml --output /path/to/scratch/catalog.json
 ```
 
-Review the generated diff before committing. A catalog entry does not automatically expose a market-data tool. Update the [adapter routes](../bridge/kalshi/README.md) and their tests as needed. For another maintenance script, document its input, output, and how to check it here.
+The Python and Markdown audit maps include REST methods, paths, auth, input fields and coverage status, with WebSocket channels listed separately. These are documentation outputs, not executable endpoint definitions. A new signed read requires an explicit code review and static allowlist entry; no new provider operation is exposed by refreshing a report. Impact on live accounts and entitlements is not established by an offline inventory.
