@@ -17,7 +17,8 @@ Connect the Claude app to live Kalshi market data, account tools, and WebSocket 
 ## What connects to what
 
 ```text
-Claude app ── HTTPS /mcp + bridge token ──> Kalshi Bridge ── signed requests ──> Kalshi
+Desktop client ── local stdio ──> Kalshi Bridge ── signed reads ──> Kalshi
+Claude Web connector ── HTTPS /mcp + bridge token ──> same tool set
 ```
 
 The bridge token never replaces your Kalshi key. Keep the private key on the server, outside Git and synced folders. [See supported tools and limits](guides/API_TOOLS.md).
